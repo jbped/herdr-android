@@ -32,7 +32,8 @@ object OpenCode {
      * Where a herdr-core agent's conversation is: the session named on its command line (`-s ses_…`,
      * `--session ses_…`), else the newest one started in its folder. OpenCode 2's TUI talks to a
      * background service, which holds the database for every TUI, so the process alone can't name its
-     * session as Claude Code's and codex's do. Two OpenCodes in one folder show the one used last.
+     * session as Claude Code's and codex's do. Two OpenCodes in one folder show the one used last when
+     * the chat opens; after that, only a session started later that is then used takes over.
      */
     fun sessionOf(argv: List<String>, cwd: String): AgentSessionRef? {
         argv.forEachIndexed { i, a ->
@@ -51,12 +52,13 @@ object OpenCode {
 
     /**
      * The shell script that follows a session ($1 kind: [CWD], `pid` (its folder), else anything naming
- * the `ses_…` id, such as classic herdr's `id` from its OpenCode integration; $2 its value) until the app
+     * the `ses_…` id, such as classic herdr's `id` from its OpenCode integration; $2 its value) until the app
      * closes the channel. It prints `@@rows <cut> <database>` (`cut` 1 when older messages were left
      * out) or `@@missing`, then the session's rows, then every second the rows changed since, newest
      * last. It reads with whatever the machine has: `sqlite3`, Python, else the Bun inside OpenCode's
      * own binary (`BUN_BE_BUN=1`, which Git Bash on Windows can run where neither of the others is).
-     * For a folder, it stops when a newer session starts there, so the app follows that one instead.
+     * For a folder, it stops when a session started after the followed one is used after it, so the
+     * app follows that one instead.
      */
     internal val READ = """
         kind="${'$'}1"; value="${'$'}2"
@@ -82,19 +84,20 @@ object OpenCode {
         const d = new Database(process.argv[1], { readonly: true })
         for (const r of d.query(process.argv[2]).values()) console.log(r[0])' "${'$'}native" "${'$'}1" 2>/dev/null </dev/null
         }
-        q=""
-        if command -v sqlite3 >/dev/null 2>&1 && [ "${'$'}(q_sqlite3 'select 1')" = 1 ]; then q=q_sqlite3; fi
+        # The JSON functions too: a sqlite3 built without them would pass "select 1" and then fail every read.
+        q=""; probe="select json_valid('{}')"
+        if command -v sqlite3 >/dev/null 2>&1 && [ "${'$'}(q_sqlite3 "${'$'}probe")" = 1 ]; then q=q_sqlite3; fi
         if [ -z "${'$'}q" ]; then
           for py in python3 python; do
-            command -v "${'$'}py" >/dev/null 2>&1 && [ "${'$'}(q_python 'select 1' | tr -d '\r')" = 1 ] && q=q_python && break
+            command -v "${'$'}py" >/dev/null 2>&1 && [ "${'$'}(q_python "${'$'}probe" | tr -d '\r')" = 1 ] && q=q_python && break
           done
         fi
-        if [ -z "${'$'}q" ] && command -v opencode >/dev/null 2>&1 && [ "${'$'}(q_bun 'select 1' | tr -d '\r')" = 1 ]; then q=q_bun; fi
+        if [ -z "${'$'}q" ] && command -v opencode >/dev/null 2>&1 && [ "${'$'}(q_bun "${'$'}probe" | tr -d '\r')" = 1 ]; then q=q_bun; fi
         [ -n "${'$'}q" ] || { echo "@@missing"; exit 0; }
         tables=" ${'$'}(${'$'}q "select group_concat(name, ' ') from sqlite_master where type = 'table'" | tr -d '\r') "
         has() { case "${'$'}tables" in *" ${'$'}1 "*) return 0 ;; esac; return 1; }
         # A folder ([CWD], or a process's), else the session id in the value (an id, or a path naming one).
-        newest=""; dir=""; sid=""
+        newer=""; dir=""; sid=""
         case "${'$'}kind" in
           $CWD) dir="${'$'}value" ;;
           pid)
@@ -107,12 +110,20 @@ object OpenCode {
           if command -v cygpath >/dev/null 2>&1; then dir=${'$'}(cygpath -m "${'$'}dir"); fi
           case "${'$'}dir" in ?*/) dir="${'$'}{dir%/}" ;; esac
           dir=${'$'}(printf '%s' "${'$'}dir" | sed "s/'/''/g")
+          # Compared with the stored folder's slashes turned forward too, and on Windows (a drive letter)
+          # without regard to case, so `C:\Users\x\proj` matches `c:/Users/x/proj`.
+          same="replace(directory, char(92), '/') = '${'$'}dir'"
+          case "${'$'}dir" in [A-Za-z]:*) same="${'$'}same collate nocase" ;; esac
           started=""
-          has session_v2 && started="select id, time_updated from session_v2 where parent_id is null and directory = '${'$'}dir'"
-          has session && started="${'$'}{started:+${'$'}started union all }select id, time_updated from session where parent_id is null and directory = '${'$'}dir'"
+          has session_v2 && started="select id, time_created, time_updated from session_v2 where parent_id is null and ${'$'}same"
+          has session && started="${'$'}{started:+${'$'}started union all }select id, time_created, time_updated from session where parent_id is null and ${'$'}same"
           [ -n "${'$'}started" ] || { echo "@@missing"; exit 0; }
-          newest="select id from (${'$'}started) order by time_updated desc limit 1"
-          sid=${'$'}(${'$'}q "${'$'}newest" | tr -d '\r')
+          sid=${'$'}(${'$'}q "select id from (${'$'}started) order by time_updated desc limit 1" | tr -d '\r')
+          # Followed until a session started after this one is used after it. A session started before
+          # it never takes over, so two OpenCodes in one folder don't make the chat flip back and forth.
+          case "${'$'}sid" in *[!A-Za-z0-9_]*) sid="" ;; esac
+          newer="select id from (${'$'}started) s, (select time_created as c, time_updated as u from (${'$'}started) where id = '${'$'}sid') f
+            where s.time_created > f.c and s.time_updated > f.u order by s.time_created desc limit 1"
         fi
         case "${'$'}sid" in ses_*) ;; *) echo "@@missing"; exit 0 ;; esac
         case "${'$'}sid" in *[!A-Za-z0-9_]*) echo "@@missing"; exit 0 ;; esac
@@ -126,14 +137,14 @@ object OpenCode {
         # the clock, so a row written in the same millisecond as one read is not missed; the rows of those
         # two seconds come again, and the reader skips what it has.
         if [ "${'$'}store" = 2 ]; then
-          recent="session_id = '${'$'}sid' and seq > (select max(seq) from session_message where session_id = '${'$'}sid') - $MESSAGES"
+          floor="(select max(seq) from session_message where session_id = '${'$'}sid') - $MESSAGES"
           cut=${'$'}(${'$'}q "select count(*) > $MESSAGES from session_message where session_id = '${'$'}sid'" | tr -d '\r')
           rows() {
-            echo "select 0 as g, seq as k1, -1 as k2, json_object('table', 'session_message', 'id', id, 'type', type, 'data', json(data)) as line
-              from session_message where ${'$'}recent and time_updated > ${'$'}last"
-            has session_part && echo "union all select 0, m.seq, p.ordinal, json_object('table', 'session_part', 'message', p.message_id, 'ordinal', p.ordinal, 'data', json(p.data))
+            echo "select 0 as g, seq as k1, -1 as k2, json_object('table', 'session_message', 'id', id, 'type', type, 'data', case when json_valid(data) then json(data) end) as line
+              from session_message where session_id = '${'$'}sid' and seq > ${'$'}floor and time_updated > ${'$'}last"
+            has session_part && echo "union all select 0, m.seq, p.ordinal, json_object('table', 'session_part', 'message', p.message_id, 'ordinal', p.ordinal, 'data', case when json_valid(p.data) then json(p.data) end)
               from session_part p join session_message m on m.id = p.message_id
-              where p.session_id = '${'$'}sid' and m.${'$'}recent and p.time_updated > ${'$'}last"
+              where p.session_id = '${'$'}sid' and m.session_id = '${'$'}sid' and m.seq > ${'$'}floor and p.time_updated > ${'$'}last"
             echo "union all select 1, 0, 0, '$AT' || min(coalesce(max(time_updated), ${'$'}last), $SETTLED) from session_message where session_id = '${'$'}sid'"
             has session_part && echo "union all select 1, 0, 0, '$AT' || min(coalesce(max(time_updated), ${'$'}last), $SETTLED) from session_part where session_id = '${'$'}sid'"
           }
@@ -141,9 +152,9 @@ object OpenCode {
           recent="select id from message where session_id = '${'$'}sid' order by time_created desc, id desc limit $MESSAGES"
           cut=${'$'}(${'$'}q "select count(*) > $MESSAGES from message where session_id = '${'$'}sid'" | tr -d '\r')
           rows() {
-            echo "select 0 as g, time_created as k1, id || ' ' as k2, json_object('table', 'message', 'id', id, 'data', json(data)) as line
+            echo "select 0 as g, time_created as k1, id || ' ' as k2, json_object('table', 'message', 'id', id, 'data', case when json_valid(data) then json(data) end) as line
               from message where session_id = '${'$'}sid' and id in (${'$'}recent) and time_updated > ${'$'}last
-              union all select 0, m.time_created, m.id || ' ' || p.id, json_object('table', 'part', 'id', p.id, 'message', p.message_id, 'data', json(p.data))
+              union all select 0, m.time_created, m.id || ' ' || p.id, json_object('table', 'part', 'id', p.id, 'message', p.message_id, 'data', case when json_valid(p.data) then json(p.data) end)
               from part p join message m on m.id = p.message_id
               where p.session_id = '${'$'}sid' and p.message_id in (${'$'}recent) and p.time_updated > ${'$'}last
               union all select 1, 0, 0, '$AT' || min(coalesce(max(time_updated), ${'$'}last), $SETTLED) from message where session_id = '${'$'}sid'
@@ -161,7 +172,7 @@ object OpenCode {
         [ "${'$'}q" = q_sqlite3 ] || busy=2
         while :; do
           sql="${'$'}(rows)"
-          [ -n "${'$'}newest" ] && sql="${'$'}sql union all select 2, 0, 0, '$NEWEST' || coalesce((${'$'}newest), '')"
+          [ -n "${'$'}newer" ] && sql="${'$'}sql union all select 2, 0, 0, '$NEWEST' || coalesce((${'$'}newer), '')"
           out=${'$'}(${'$'}q "select line from (${'$'}sql) order by g, k1, k2" | tr -d '\r')
           quiet=${'$'}((quiet + 1))
           if [ -n "${'$'}out" ]; then
@@ -187,13 +198,14 @@ class OpenCodeTranscript : Transcript() {
     private val asked = HashMap<String, LinkedHashMap<String, String>>()
     private val pictures = HashMap<String, MutableSet<String>>()
 
-    /** Each row as last read: the reader sends a row again for a while after it changed. */
-    private val seen = HashMap<String, JsonObject>()
+    /** A digest of each row as last read: the reader sends a row again for a while after it changed. */
+    private val seen = HashMap<String, String>()
 
     override fun read(obj: JsonObject) {
         val data = obj.obj("data") ?: return
         val key = listOf("table", "id", "message", "ordinal").joinToString("/") { obj[it]?.toString().orEmpty() }
-        if (seen.put(key, obj) == obj) return
+        val sum = digest(obj.toString())
+        if (seen.put(key, sum) == sum) return
         when (obj.str("table")) {
             "session_message" -> message(obj.str("id") ?: return, obj.str("type") ?: data.str("type") ?: return, data)
             "session_part" -> content(obj.str("message") ?: return, obj["ordinal"].toString(), data)
@@ -201,6 +213,9 @@ class OpenCodeTranscript : Transcript() {
             "part" -> legacyPart(obj.str("id") ?: return, obj.str("message") ?: return, data)
         }
     }
+
+    private fun digest(line: String): String =
+        java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(line.toByteArray()))
 
     private fun message(id: String, type: String, data: JsonObject) {
         when (type) {

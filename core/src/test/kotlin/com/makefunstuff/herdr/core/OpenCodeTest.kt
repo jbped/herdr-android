@@ -243,6 +243,71 @@ class OpenCodeFollowTest {
     }
 
     @Test
+    fun anOlderSessionUsedAgainDoesNotTakeTheChatBack() {
+        val data = kotlin.io.path.createTempDirectory("data").toFile()
+        val db = File(data, "opencode").apply { mkdirs() }.resolve("opencode.db")
+        if (!sql(db, v2)) return
+        sql(
+            db,
+            "INSERT INTO session_v2 VALUES ('ses_A', 'p', NULL, 's', '/w', 't', '2.4.3', 1, 1, NULL); " +
+                "INSERT INTO session_v2 VALUES ('ses_B', 'p', NULL, 's', '/w', 't', '2.4.3', 2, 2, NULL); " +
+                message("msg_1", "ses_B", 1, "user", 2, """{"text":"in B"}"""),
+        )
+        val f = Follow(AgentSessionRef("opencode", OpenCode.CWD, "/w"), data)
+        try {
+            f.line()
+            assertTrue("in B" in f.line()!!)
+            // The other OpenCode in this folder, started earlier, is used: the chat stays on B.
+            sql(db, "UPDATE session_v2 SET time_updated = 50 WHERE id = 'ses_A';")
+            Thread.sleep(3_000)
+            assertTrue(f.process.isAlive, "the stream ended for a session started before the one it follows")
+            sql(db, message("msg_2", "ses_B", 2, "user", 60, """{"text":"still B"}"""))
+            assertTrue("still B" in f.line()!!)
+        } finally {
+            f.close()
+        }
+    }
+
+    @Test
+    fun matchesAWindowsFolderWrittenWithBackslashes() {
+        val data = kotlin.io.path.createTempDirectory("data").toFile()
+        val db = File(data, "opencode").apply { mkdirs() }.resolve("opencode.db")
+        if (!sql(db, v2)) return
+        sql(db, """INSERT INTO session_v2 VALUES ('ses_W', 'p', NULL, 's', 'C:\Users\Me\Proj', 't', '2.2.2', 1, 1, NULL); """ + message("msg_1", "ses_W", 1, "user", 1, """{"text":"on windows"}"""))
+        for (cwd in listOf("c:/Users/Me/Proj/", """C:\Users\Me\Proj""")) {
+            val f = Follow(AgentSessionRef("opencode", OpenCode.CWD, cwd), data)
+            try {
+                assertTrue(f.line()!!.startsWith("@@rows "), cwd)
+                assertTrue("on windows" in f.line()!!, cwd)
+            } finally {
+                f.close()
+            }
+        }
+    }
+
+    @Test
+    fun aRowThatIsNotJsonDoesNotStallTheChat() {
+        val data = kotlin.io.path.createTempDirectory("data").toFile()
+        val db = File(data, "opencode").apply { mkdirs() }.resolve("opencode.db")
+        if (!sql(db, v2)) return
+        sql(
+            db,
+            "INSERT INTO session_v2 VALUES ('ses_J', 'p', NULL, 's', '/w', 't', '2.4.3', 1, 1, NULL); " +
+                message("msg_1", "ses_J", 1, "user", 1, "not json") +
+                message("msg_2", "ses_J", 2, "user", 2, """{"text":"after it"}"""),
+        )
+        val f = Follow(AgentSessionRef("opencode", "id", "ses_J"), data)
+        try {
+            f.line()
+            val t = OpenCodeTranscript()
+            repeat(2) { t.feed(f.line()!!) }
+            assertEquals(listOf("after it"), t.items().map { (it as ChatItem.User).text })
+        } finally {
+            f.close()
+        }
+    }
+
+    @Test
     fun findsTheSessionInAProcesssFolder() {
         val data = kotlin.io.path.createTempDirectory("data").toFile()
         val db = File(data, "opencode").apply { mkdirs() }.resolve("opencode.db")
