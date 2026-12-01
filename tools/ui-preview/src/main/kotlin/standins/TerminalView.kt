@@ -166,7 +166,7 @@ class TerminalView(context: Context) : View(context) {
                 val m = Font(symbols, fontSizePx).metrics
                 val w = Font(symbols, fontSizePx).measureTextWidth(text)
                 val fit = GlyphFallback.fit(cp, w / fontSizePx, m.ascent / fontSizePx, m.descent / fontSizePx, maxWidth, cellH, fontSizePx)
-                val f = Font(symbols, fit.textSize).apply { scaleX = fit.scaleX; isEmboldened = bold }
+                val f = Font(symbols, fit.textSize).apply { scaleX = fit.scaleX; isEmboldened = bold; skewX = if (italic) -0.2f else 0f }
                 canvas.drawString(text, x + fit.x, baseline - this@TerminalView.baseline + fit.baseline, f, this.text)
                 return
             }

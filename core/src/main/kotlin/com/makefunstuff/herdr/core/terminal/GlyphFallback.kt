@@ -32,8 +32,14 @@ class FontCoverage private constructor(private val starts: IntArray, private val
 
         fun read(input: InputStream): FontCoverage = read(input.readBytes())
 
-        /** Reads [font]'s best Unicode cmap; [EMPTY] when it has none this reader understands. */
-        fun read(font: ByteArray): FontCoverage {
+        /** Reads [font]'s best Unicode cmap; [EMPTY] when it has none this reader understands, or is cut short. */
+        fun read(font: ByteArray): FontCoverage = try {
+            parse(font)
+        } catch (_: IndexOutOfBoundsException) {
+            EMPTY
+        }
+
+        private fun parse(font: ByteArray): FontCoverage {
             val b = Bytes(font)
             if (font.size < 12) return EMPTY
             val tables = b.u16(4)
@@ -154,6 +160,9 @@ class GlyphFallback(private val primary: FontCoverage, private val symbols: Font
     data class Fit(val textSize: Float, val scaleX: Float, val baseline: Float, val x: Float = 0f)
 
     companion object {
+        /** An icon's largest size, against the text's: spread over two cells, it keeps clear of the next word. */
+        const val ICON_SIZE = 0.85f
+
         /** Powerline's separators and Nerd Fonts' extra ones: they join coloured segments, so they fill the cell. */
         fun isPowerline(cp: Int): Boolean = cp in 0xE0B0..0xE0D7
 
@@ -170,7 +179,7 @@ class GlyphFallback(private val primary: FontCoverage, private val symbols: Font
                 val size = cellH / box
                 return Fit(size, cellW / (advance * size), -ascent * size)
             }
-            val size = minOf(fontSize, cellW / advance, cellH / box)
+            val size = minOf(fontSize * ICON_SIZE, cellW / advance, cellH / box)
             return Fit(size, 1f, (cellH - box * size) / 2f - ascent * size, (cellW - advance * size) / 2f)
         }
     }

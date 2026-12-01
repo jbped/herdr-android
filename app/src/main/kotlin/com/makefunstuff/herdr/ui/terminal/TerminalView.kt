@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.InputType
+import android.util.Log
 import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -84,16 +85,24 @@ class TerminalView(context: Context) : View(context) {
         val face = ResourcesCompat.getFont(context, res) ?: return
         textPaint.typeface = face
         boldPaint.typeface = Typeface.create(face, Typeface.BOLD)
-        symbolsPaint.typeface = ResourcesCompat.getFont(context, R.font.symbols_nerd_font_mono)
-        painter.glyphs = GlyphFallback(coverage(res), coverage(R.font.symbols_nerd_font_mono))
+        // The symbols font (2.6 MB) and which code points each font has (from their cmaps) load off the main
+        // thread, once a process; until then icons draw as the platform would, and the grid redraws once they're in.
+        val app = context.applicationContext
+        Thread({
+            val symbols = ResourcesCompat.getFont(app, R.font.symbols_nerd_font_mono)
+            val glyphs = GlyphFallback(
+                coverage(app.resources, res),
+                if (symbols == null) FontCoverage.EMPTY else coverage(app.resources, R.font.symbols_nerd_font_mono),
+            )
+            post {
+                symbolsPaint.typeface = symbols
+                painter.glyphs = glyphs
+                invalidate()
+            }
+        }, "terminal-fonts").start()
         updateMetrics()
         reportGrid()
         invalidate()
-    }
-
-    /** Which code points a bundled font has, read once a process from its cmap. */
-    private fun coverage(@FontRes res: Int): FontCoverage = synchronized(coverages) {
-        coverages.getOrPut(res) { runCatching { resources.openRawResource(res).use(FontCoverage::read) }.getOrDefault(FontCoverage.EMPTY) }
     }
 
     /** The theme's colours: ground, text, cursor and ANSI colours, and the selection's fill. */
@@ -229,7 +238,7 @@ class TerminalView(context: Context) : View(context) {
         }
 
         override fun drawText(text: String, x: Float, baseline: Float, maxWidth: Float, argb: Int, bold: Boolean, italic: Boolean) {
-            if (painter.glyphs.faceFor(text) == GlyphFallback.Face.Symbols) return drawSymbol(text, x, baseline, maxWidth, argb, bold)
+            if (painter.glyphs.faceFor(text) == GlyphFallback.Face.Symbols) return drawSymbol(text, x, baseline, maxWidth, argb, bold, italic)
             val paint = if (bold) boldPaint else textPaint
             paint.color = argb
             paint.textSkewX = if (italic) -0.2f else 0f
@@ -241,7 +250,7 @@ class TerminalView(context: Context) : View(context) {
         }
 
         /** A Nerd Font icon from the symbols font, fitted to its cell by [GlyphFallback.fit]. */
-        private fun drawSymbol(text: String, x: Float, baseline: Float, maxWidth: Float, argb: Int, bold: Boolean) {
+        private fun drawSymbol(text: String, x: Float, baseline: Float, maxWidth: Float, argb: Int, bold: Boolean, italic: Boolean) {
             val p = symbolsPaint
             p.textSize = fontSizePx
             p.textScaleX = 1f
@@ -252,9 +261,13 @@ class TerminalView(context: Context) : View(context) {
             )
             p.textSize = fit.textSize
             p.textScaleX = fit.scaleX
+            p.textSkewX = if (italic) -0.2f else 0f
             p.isFakeBoldText = bold
             p.color = argb
             canvas?.drawText(text, x + fit.x, baseline - this@TerminalView.baseline + fit.baseline, p)
+            p.textScaleX = 1f
+            p.textSkewX = 0f
+            p.isFakeBoldText = false
         }
     }
 
@@ -435,6 +448,20 @@ class TerminalView(context: Context) : View(context) {
     companion object {
         private const val PAD = 4f
         private val coverages = HashMap<Int, FontCoverage>()
+
+        /** Which code points a bundled font has, read once a process from its cmap; a failed read is logged and tried again next time. */
+        private fun coverage(resources: android.content.res.Resources, @FontRes res: Int): FontCoverage {
+            synchronized(coverages) { coverages[res] }?.let { return it }
+            val read = runCatching { resources.openRawResource(res).use(FontCoverage::read) }
+                .onFailure { Log.w("TerminalView", "can't read the font's cmap", it) }
+                .getOrNull()
+            if (read == null || read.size == 0) {
+                if (read != null) Log.w("TerminalView", "the font's cmap is empty or unreadable")
+                return FontCoverage.EMPTY
+            }
+            synchronized(coverages) { coverages[res] = read }
+            return read
+        }
     }
 }
 

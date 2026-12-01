@@ -45,6 +45,9 @@ class GlyphFallbackTest {
     @Test
     fun aFontWithoutACmapCoversNothing() {
         assertEquals(0, FontCoverage.read(ByteArray(64)).size)
+        // A font cut short reads as covering nothing rather than throwing.
+        val geist = File(fonts, "geist_mono_regular.ttf").readBytes()
+        assertEquals(0, FontCoverage.read(geist.copyOf(400)).size)
         assertEquals(Face.Primary, GlyphFallback(FontCoverage.EMPTY, FontCoverage.EMPTY).faceFor(""))
     }
 
@@ -56,10 +59,10 @@ class GlyphFallbackTest {
         assertEquals(1f, fit.scaleX, "not squeezed")
         assertEquals((14.3f - 6f) / 2f + 0.8f * 6f, fit.baseline, 1e-4f, "centred up and down")
         assertEquals(0f, fit.x)
-        // Spread over two cells (followed by a blank one): the text's size, centred across, never larger.
+        // Spread over two cells (followed by a blank one): a little under the text's size, centred across.
         val wide = GlyphFallback.fit(0xF07C, 1f, -0.8f, 0.2f, cellW = 12f, cellH = 14.3f, fontSize = 10f)
-        assertEquals(10f, wide.textSize)
-        assertEquals(1f, wide.x)
+        assertEquals(8.5f, wide.textSize)
+        assertEquals(1.75f, wide.x, 1e-4f)
     }
 
     @Test

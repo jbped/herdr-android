@@ -111,7 +111,9 @@ class TerminalPainter(var palette: TerminalPalette = TerminalPalette.Default) {
                 // draws them: icons are a cell wide by the grid's count but drawn at the text's size.
                 var textRight = right
                 val first = cell.text?.takeIf { it.isNotEmpty() }?.codePointAt(0) ?: -1
-                if (span == 1 && x + 1 < emu.cols && first >= 0 && glyphs.spreads(first)) {
+                // Not into the cursor's cell, whose block would cover half the icon.
+                val cursorNext = showCursor && emu.cursorVisible && emu.scrolledBack == 0 && emu.cursorY == y && emu.cursorX == x + 1
+                if (span == 1 && x + 1 < emu.cols && first >= 0 && !cursorNext && glyphs.spreads(first)) {
                     val next = row[x + 1]
                     val blank = next.text.isNullOrEmpty() || next.text == " "
                     if (blank && next.attrs and (Cell.UNDERLINE or Cell.STRIKE) == 0 && ground(next) == bg) {

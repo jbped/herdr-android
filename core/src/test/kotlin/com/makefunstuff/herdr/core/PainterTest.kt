@@ -65,6 +65,11 @@ class PainterTest {
         val r = paint("\u001b[44m\uF07C \u001b[0m")
         assertEquals(listOf("\uF07C" to 20f), r.texts)
         assertEquals(1, r.rects.count { it == listOf(10f, 0f, 20f, 20f) }, "${r.rects}")
+        // Not into the cursor's cell: starship's ❯ with the cursor just after it.
+        val emu = TerminalEmulator(4, 2).apply { feed("\u276F".toByteArray()) }
+        val glyphs = GlyphFallback(FontCoverage.of(0x20..0x7E), FontCoverage.of(0x276F..0x276F))
+        val c = Recorder().also { TerminalPainter().apply { this.glyphs = glyphs }.paint(emu, it, 10f, 20f, 15f, showCursor = true) }
+        assertEquals(listOf("\u276F" to 10f), c.texts)
     }
 
     @Test
