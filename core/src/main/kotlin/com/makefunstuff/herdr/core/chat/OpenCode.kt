@@ -112,6 +112,8 @@ object OpenCode {
           dir=${'$'}(printf '%s' "${'$'}dir" | sed "s/'/''/g")
           # Compared with the stored folder's slashes turned forward too, and on Windows (a drive letter)
           # without regard to case, so `C:\Users\x\proj` matches `c:/Users/x/proj`.
+          # This scans the session table, as no index covers replace(directory, …); that is meant: a plain
+          # `directory = …` would miss a Windows folder stored with backslashes.
           same="replace(directory, char(92), '/') = '${'$'}dir'"
           case "${'$'}dir" in [A-Za-z]:*) same="${'$'}same collate nocase" ;; esac
           started=""
@@ -203,6 +205,7 @@ class OpenCodeTranscript : Transcript() {
 
     override fun read(obj: JsonObject) {
         val data = obj.obj("data") ?: return
+        // Unambiguous as OpenCode's ids (`msg_…`, `prt_…`) hold no `/` and an ordinal is a number.
         val key = listOf("table", "id", "message", "ordinal").joinToString("/") { obj[it]?.toString().orEmpty() }
         val sum = digest(obj.toString())
         if (seen.put(key, sum) == sum) return
