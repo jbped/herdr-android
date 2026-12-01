@@ -7,6 +7,7 @@ import com.makefunstuff.herdr.core.api.PaneInfo
 import com.makefunstuff.herdr.core.api.SessionSnapshot
 import com.makefunstuff.herdr.core.api.TabInfo
 import com.makefunstuff.herdr.core.api.WorkspaceInfo
+import com.makefunstuff.herdr.core.chat.OpenCode
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -107,8 +108,8 @@ object HcMapping {
     private const val ASSISTANT = "herdr.coordinator"
     private const val TASK_SPACE = "herdr.task.space"
 
-    /** The agents whose transcript is found from their process (Shepherdr 3.1's chat finds the same two). */
-    private val BY_PID = setOf("claude", "codex")
+    /** The agents whose transcript is found from their process (Shepherdr 3.1's chat finds Claude Code's and codex's). */
+    private val BY_PID = setOf("claude", "codex", "qwen")
 
     /** Agents people start in a terminal, by program name: shown before they report a status. */
     private val KNOWN = setOf(
@@ -143,20 +144,25 @@ object HcMapping {
                 else -> app.removeSuffix("-cli")
             }
         }
-        val program = (t.foreground?.name ?: t.argv.firstOrNull()?.substringAfterLast('/')).orEmpty()
+        // OpenCode's binary is `opencode.exe` on every system.
+        val program = (t.foreground?.name ?: t.argv.firstOrNull()?.substringAfterLast('/')).orEmpty().removeSuffix(".exe")
         return program.takeIf { it in KNOWN }
     }
 
     /**
      * Where the agent's own transcript is found: hc reports no session, so it is looked up from the
-     * agent's process on the machine ([AgentSessionRef] kind `pid`). Only for the agents whose
+     * agent's process on the machine ([AgentSessionRef] kind `pid`); OpenCode's from its command line
+     * or its folder ([OpenCode.sessionOf]). Only for the agents whose
      * transcripts the app reads that way, and not on a machine this core added (`rohan/t7`): the
      * process runs there, not on the machine the app reaches.
      */
     fun sessionOf(t: HcTerminal): AgentSessionRef? {
-        val agent = agentName(t)?.takeIf { it in BY_PID } ?: return null
-        val pid = t.foreground?.pid?.takeIf { it > 0 } ?: return null
+        val agent = agentName(t)?.takeIf { it in BY_PID || it == OpenCode.AGENT } ?: return null
+        val fg = t.foreground
         if ('/' in t.address) return null
+        // OpenCode's TUI holds no file of its own: its session is named on its command line, or is its folder's newest.
+        if (agent == OpenCode.AGENT) return OpenCode.sessionOf(fg?.argv?.takeIf { it.isNotEmpty() } ?: t.argv, fg?.cwd?.ifEmpty { null } ?: t.cwd)
+        val pid = fg?.pid?.takeIf { it > 0 } ?: return null
         return AgentSessionRef(agent = agent, kind = "pid", value = pid.toString(), source = "herdr-core")
     }
 

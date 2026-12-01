@@ -50,7 +50,9 @@ The **+** offers **New task**, the **Assistant** and **Start an agent**.
 
 ## Agent chats
 
-Tap an agent to open its chat. It shows the agent's own transcript (Claude Code, Codex, pi or omp), not its terminal.
+Tap an agent to open its chat. It shows the agent's own transcript (Claude Code, Codex, pi, omp, Qwen Code or OpenCode), not its terminal.
+
+OpenCode keeps its conversations in a database rather than a file. The app reads it on the machine with `sqlite3`, Python or OpenCode itself, whichever is there, and shows new messages within a second or two. Under classic herdr, OpenCode names its session once herdr's OpenCode integration is installed (`herdr integration install opencode`). Under herdr-core, the chat follows the session named on OpenCode's command line (`-s ses_…`), or else the newest one in its folder, so two OpenCodes in one folder both show the one used last.
 
 **Reading**
 
@@ -133,7 +135,7 @@ Any pane opens as a live terminal, sized to the phone.
 
 The search icon on Tasks, the drawer or a machine opens one search (**Ctrl+K** on a keyboard). It finds agents, tasks, machines, workspaces and words in recent chats. Chips filter to **Needs you**, **Working** or **Done**.
 
-Words in chats are searched on the machines, in each agent's transcript, once you type three letters. Below the results, **New task about "…"** starts work on your words, and **Open a terminal in …** opens a shell in the workspace found.
+Words in chats are searched on the machines, in each agent's transcript, once you type three letters (not yet in OpenCode's). Below the results, **New task about "…"** starts work on your words, and **Open a terminal in …** opens a shell in the workspace found.
 
 ## Code, pull requests, browser and docs
 

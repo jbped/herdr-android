@@ -75,7 +75,7 @@ Then pair with `python herdr-push pair`. If your user is an administrator, run i
 The [user guide](docs/GUIDE.md) has the details.
 
 - [**Tasks and Needs you**](docs/GUIDE.md#tasks-and-needs-you): one list across every machine, with what waits for you on top and its answer on the row.
-- [**Agent chats**](docs/GUIDE.md#agent-chats): read an agent's transcript, write to it, and answer its questions with buttons.
+- [**Agent chats**](docs/GUIDE.md#agent-chats): read an agent's transcript (Claude Code, Codex, pi, omp, Qwen Code, OpenCode), write to it, and answer its questions with buttons.
 - [**Pictures and voice**](docs/GUIDE.md#pictures-and-voice): send photos and screenshots, dictate, or send a voice message.
 - [**The Assistant and the board**](docs/GUIDE.md#the-assistant-and-the-board): talk to a space's Assistant, accept finished tasks, read artifacts, on [Shepherdr](https://github.com/eliasstravik/shepherdr) 3 or [simple-herdr-projects](https://github.com/makefunstuff/simple-herdr-projects).
 - [**Start work**](docs/GUIDE.md#start-work): make a task or start an agent in a folder you pick.

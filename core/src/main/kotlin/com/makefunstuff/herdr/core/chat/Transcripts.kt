@@ -86,6 +86,7 @@ abstract class Transcript {
             "codex" -> CodexTranscript()
             "pi", "omp" -> PiTranscript()
             "qwen" -> QwenTranscript()
+            OpenCode.AGENT -> OpenCodeTranscript()
             else -> null
         }
 
@@ -510,7 +511,7 @@ object ToolSummary {
     // A human description of the call (claude's Bash `description`, omp's intent `i`) reads best on a
     // phone; the raw command stays in the expanded view.
     private val PREFERRED = listOf(
-        "description", "i", "command", "cmd", "file_path", "path", "pattern", "query", "url", "prompt", "skill", "name", "title",
+        "description", "i", "command", "cmd", "file_path", "filePath", "path", "pattern", "query", "url", "prompt", "skill", "name", "title",
     )
 
     fun of(name: String, input: JsonObject): String {

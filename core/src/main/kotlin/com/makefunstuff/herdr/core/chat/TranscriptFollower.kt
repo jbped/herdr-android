@@ -26,6 +26,9 @@ object TranscriptFollower {
     private const val MISSING = "@@missing"
     private const val FILE = "@@file "
 
+    /** OpenCode's reader ([OpenCode.READ]): whole rows follow, and whether older messages were left out. */
+    private const val ROWS = "@@rows "
+
     /**
      * Sets `f` to the transcript of the session in `kind` (path|id|pid), `value` and `agent`, or leaves
      * it empty; the chat search ([ChatSearch]) finds its files the same way. A `pid` (a herdr-core
@@ -110,7 +113,10 @@ object TranscriptFollower {
     """.trimIndent()
 
     fun command(ref: AgentSessionRef, bytes: Int = TAIL_BYTES): String =
-        "sh -c ${HerdrCommands.quote(SCRIPT)} follow " +
+        if (ref.agent == OpenCode.AGENT) {
+            // OpenCode's conversation is rows in its database, not a file: its own reader polls them.
+            "sh -c ${HerdrCommands.quote(OpenCode.READ)} follow " + listOf(ref.kind, ref.value).joinToString(" ") { HerdrCommands.quote(it) }
+        } else "sh -c ${HerdrCommands.quote(SCRIPT)} follow " +
             listOf(ref.kind, ref.value, ref.agent, bytes.toString()).joinToString(" ") { HerdrCommands.quote(it) }
 
     sealed interface Result {
@@ -145,9 +151,10 @@ object TranscriptFollower {
             val reader = process.input.bufferedReader(Charsets.UTF_8)
             val header = withContext(Dispatchers.IO) { reader.readLine() } ?: throw IOException("transcript stream closed")
             if (header.startsWith(MISSING)) return@coroutineScope Result.Missing
-            val size = header.removePrefix(FILE).substringBefore(' ').toLongOrNull() ?: 0
-            val truncated = size > TAIL_BYTES
-            val job = launch(Dispatchers.IO) { pump(reader, transcript, truncated, onUpdate) }
+            val rows = header.startsWith(ROWS)
+            val truncated = if (rows) header.removePrefix(ROWS).substringBefore(' ') == "1"
+            else (header.removePrefix(FILE).substringBefore(' ').toLongOrNull() ?: 0) > TAIL_BYTES
+            val job = launch(Dispatchers.IO) { pump(reader, transcript, truncated, cutLine = truncated && !rows, onUpdate) }
             job.join()
             Result.Ended
         } finally {
@@ -157,9 +164,9 @@ object TranscriptFollower {
         }
     }
 
-    private fun pump(reader: BufferedReader, transcript: Transcript, truncated: Boolean, onUpdate: (Boolean) -> Unit) {
+    private fun pump(reader: BufferedReader, transcript: Transcript, truncated: Boolean, cutLine: Boolean, onUpdate: (Boolean) -> Unit) {
         // tail -c starts mid-line when it cut the file; that first piece is not JSON.
-        var skipFirst = truncated
+        var skipFirst = cutLine
         var published = transcript.revision
         onUpdate(truncated)
         while (true) {
