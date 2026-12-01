@@ -50,7 +50,8 @@ object OpenCode {
     private val SESSION = Regex("ses_[A-Za-z0-9]+")
 
     /**
-     * The shell script that follows a session ($1 kind: `id` or [CWD]; $2 its value) until the app
+     * The shell script that follows a session ($1 kind: [CWD], `pid` (its folder), else anything naming
+ * the `ses_…` id, such as classic herdr's `id` from its OpenCode integration; $2 its value) until the app
      * closes the channel. It prints `@@rows <cut> <database>` (`cut` 1 when older messages were left
      * out) or `@@missing`, then the session's rows, then every second the rows changed since, newest
      * last. It reads with whatever the machine has: `sqlite3`, Python, else the Bun inside OpenCode's
@@ -92,9 +93,17 @@ object OpenCode {
         [ -n "${'$'}q" ] || { echo "@@missing"; exit 0; }
         tables=" ${'$'}(${'$'}q "select group_concat(name, ' ') from sqlite_master where type = 'table'" | tr -d '\r') "
         has() { case "${'$'}tables" in *" ${'$'}1 "*) return 0 ;; esac; return 1; }
-        newest=""
-        if [ "${'$'}kind" = "$CWD" ]; then
-          dir=${'$'}(printf '%s' "${'$'}value" | tr '\\' '/')
+        # A folder ([CWD], or a process's), else the session id in the value (an id, or a path naming one).
+        newest=""; dir=""; sid=""
+        case "${'$'}kind" in
+          $CWD) dir="${'$'}value" ;;
+          pid)
+            dir=${'$'}(readlink "/proc/${'$'}value/cwd" 2>/dev/null)
+            [ -n "${'$'}dir" ] || dir=${'$'}(lsof -a -p "${'$'}value" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1) ;;
+          *) sid=${'$'}(printf '%s' "${'$'}value" | grep -o 'ses_[A-Za-z0-9]*' | head -n 1) ;;
+        esac
+        if [ -n "${'$'}dir" ]; then
+          dir=${'$'}(printf '%s' "${'$'}dir" | tr '\\' '/')
           if command -v cygpath >/dev/null 2>&1; then dir=${'$'}(cygpath -m "${'$'}dir"); fi
           case "${'$'}dir" in ?*/) dir="${'$'}{dir%/}" ;; esac
           dir=${'$'}(printf '%s' "${'$'}dir" | sed "s/'/''/g")
@@ -104,8 +113,6 @@ object OpenCode {
           [ -n "${'$'}started" ] || { echo "@@missing"; exit 0; }
           newest="select id from (${'$'}started) order by time_updated desc limit 1"
           sid=${'$'}(${'$'}q "${'$'}newest" | tr -d '\r')
-        else
-          sid="${'$'}value"
         fi
         case "${'$'}sid" in ses_*) ;; *) echo "@@missing"; exit 0 ;; esac
         case "${'$'}sid" in *[!A-Za-z0-9_]*) echo "@@missing"; exit 0 ;; esac
@@ -149,19 +156,23 @@ object OpenCode {
         exec 3<&0
         ( cat <&3 > /dev/null; kill ${'$'}${'$'} 2>/dev/null ) > /dev/null 2>&1 &
         exec 3<&-
-        last=0
+        # A tick every second while rows come, slower once the session is quiet; Python and Bun take longer to start.
+        last=0; quiet=0; busy=1
+        [ "${'$'}q" = q_sqlite3 ] || busy=2
         while :; do
           sql="${'$'}(rows)"
           [ -n "${'$'}newest" ] && sql="${'$'}sql union all select 2, 0, 0, '$NEWEST' || coalesce((${'$'}newest), '')"
           out=${'$'}(${'$'}q "select line from (${'$'}sql) order by g, k1, k2" | tr -d '\r')
+          quiet=${'$'}((quiet + 1))
           if [ -n "${'$'}out" ]; then
+            printf '%s\n' "${'$'}out" | grep -v '^@@' | grep -q . && quiet=0
             printf '%s\n' "${'$'}out" | grep -v '^@@'
             at=${'$'}(printf '%s\n' "${'$'}out" | sed -n 's/^$AT//p' | sort -n | tail -n 1)
             [ -n "${'$'}at" ] && last="${'$'}at"
             now=${'$'}(printf '%s\n' "${'$'}out" | sed -n 's/^$NEWEST//p')
             [ -n "${'$'}now" ] && [ "${'$'}now" != "${'$'}sid" ] && exit 0
           fi
-          sleep 1
+          if [ "${'$'}quiet" -ge 10 ]; then sleep 3; else sleep "${'$'}busy"; fi
         done
     """.trimIndent()
 }
@@ -177,12 +188,12 @@ class OpenCodeTranscript : Transcript() {
     private val pictures = HashMap<String, MutableSet<String>>()
 
     /** Each row as last read: the reader sends a row again for a while after it changed. */
-    private val seen = HashMap<String, Int>()
+    private val seen = HashMap<String, JsonObject>()
 
     override fun read(obj: JsonObject) {
         val data = obj.obj("data") ?: return
         val key = listOf("table", "id", "message", "ordinal").joinToString("/") { obj[it]?.toString().orEmpty() }
-        if (seen.put(key, obj.hashCode()) == obj.hashCode()) return
+        if (seen.put(key, obj) == obj) return
         when (obj.str("table")) {
             "session_message" -> message(obj.str("id") ?: return, obj.str("type") ?: data.str("type") ?: return, data)
             "session_part" -> content(obj.str("message") ?: return, obj["ordinal"].toString(), data)

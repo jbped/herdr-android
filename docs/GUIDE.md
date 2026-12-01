@@ -52,7 +52,7 @@ The **+** offers **New task**, the **Assistant** and **Start an agent**.
 
 Tap an agent to open its chat. It shows the agent's own transcript (Claude Code, Codex, pi, omp, Qwen Code or OpenCode), not its terminal.
 
-OpenCode keeps its conversations in a database rather than a file. The app reads it on the machine with `sqlite3`, Python or OpenCode itself, whichever is there, and shows new messages within a second or two. Under classic herdr, OpenCode names its session once herdr's OpenCode integration is installed (`herdr integration install opencode`). Under herdr-core, the chat follows the session named on OpenCode's command line (`-s ses_…`), or else the newest one in its folder, so two OpenCodes in one folder both show the one used last.
+OpenCode keeps its conversations in a database rather than a file. The app reads it on the machine with `sqlite3`, Python or else the runtime inside OpenCode's own program, whichever is there, and shows new messages within a second or two (a few seconds once the chat is quiet). An OpenCode old enough to keep its sessions as JSON files, from before that database, shows its screen instead. Under classic herdr, OpenCode names its session once herdr's OpenCode integration is installed (`herdr integration install opencode`). Under herdr-core, the chat follows the session named on OpenCode's command line (`-s ses_…`), or else the newest one in its folder, so two OpenCodes in one folder both show the one used last.
 
 **Reading**
 

@@ -194,7 +194,13 @@ class OpenCodeFollowTest {
             ${message("msg_x", "ses_Sub", 1, "user", 5000, """{"text":"a subagent prompt"}""")}
             """.trimIndent(),
         )
-        for (ref in listOf(AgentSessionRef("opencode", "id", "ses_A1"), AgentSessionRef("opencode", OpenCode.CWD, "/w/it's/"))) {
+        // Classic herdr's OpenCode integration reports the id; anything else naming it works too.
+        val refs = listOf(
+            AgentSessionRef("opencode", "id", "ses_A1", "herdr:opencode"),
+            AgentSessionRef("opencode", "path", "/somewhere/ses_A1.json"),
+            AgentSessionRef("opencode", OpenCode.CWD, "/w/it's/"),
+        )
+        for (ref in refs) {
             val f = Follow(ref, data)
             try {
                 val header = f.line()!!
@@ -233,6 +239,24 @@ class OpenCodeFollowTest {
             assertNull(f.line(), "the stream should end so the app follows the new session")
         } finally {
             f.close()
+        }
+    }
+
+    @Test
+    fun findsTheSessionInAProcesssFolder() {
+        val data = kotlin.io.path.createTempDirectory("data").toFile()
+        val db = File(data, "opencode").apply { mkdirs() }.resolve("opencode.db")
+        if (!sql(db, v2)) return
+        val work = kotlin.io.path.createTempDirectory("work").toFile().canonicalFile
+        sql(db, "INSERT INTO session_v2 VALUES ('ses_P', 'p', NULL, 's', '${work.path}', 't', '2.4.3', 1, 1, NULL); " + message("msg_1", "ses_P", 1, "user", 1, """{"text":"from the pid"}"""))
+        val agent = ProcessBuilder("sleep", "30").directory(work).start()
+        val f = Follow(AgentSessionRef("opencode", "pid", agent.pid().toString()), data)
+        try {
+            assertTrue(f.line()!!.startsWith("@@rows "))
+            assertTrue("from the pid" in f.line()!!)
+        } finally {
+            f.close()
+            agent.destroy()
         }
     }
 
