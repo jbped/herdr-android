@@ -11,6 +11,9 @@ from other projects, which keep their own licences. They follow.
   (`herdr-app/backgrounds/workbench.svg`).
 - **Geist and Geist Mono** (SIL OFL 1.1): `app/src/main/res/font/geist_*.ttf` and `geist_mono_*.ttf`,
   the Regular, Medium and SemiBold of Geist 1.9.1, unchanged. The workbench layout's interface face.
+- **Symbols Nerd Font Mono** (Nerd Fonts 3.5.1; MIT, the font under SIL OFL 1.1, its icon sets under their
+  own licences, below): `app/src/main/res/font/symbols_nerd_font_mono.ttf`, unchanged, fetched and checked by
+  `tools/fonts/fetch-nerd-symbols.sh`. The terminal draws the prompt and TUI icons Geist Mono lacks with it.
 - **Lucide** (ISC; some icons MIT, Feather): the icons in `ui/design/HerdrIcons.kt` the workbench has no
   glyph for, generated from lucide-react's icon nodes.
 - **herdr** (Apache 2.0): its logo, the app's launcher and notification icon (`app/src/main/res/drawable/ic_launcher_foreground.xml`,
@@ -121,6 +124,58 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## Symbols Nerd Font Mono (Nerd Fonts)
+
+`SymbolsNerdFontMono-Regular.ttf` from the Nerd Fonts 3.5.1 release (`NerdFontsSymbolsOnly.tar.xz`,
+https://github.com/ryanoasis/nerd-fonts), unchanged. Nerd Fonts' licensing (its `LICENSE` and
+`license-audit.md`): its fonts are under the SIL Open Font License 1.1 (the text is under **Geist and Geist
+Mono** above) and its own work under the MIT License:
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2014 Ryan L McIntyre
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+The icon sets in the font keep their own licences:
+
+| Icons | Licence |
+| --- | --- |
+| Codicons (Microsoft) | CC BY 4.0 |
+| Devicons | MIT |
+| Font Awesome (Fonticons, Inc.) | CC BY 4.0 |
+| Font Awesome Extension | MIT |
+| Font Logos | Unlicense |
+| IEC Power Symbols | MIT |
+| Material Design Icons (Pictogrammers) | Apache 2.0 (the text is under **herdr** below) |
+| Seti UI (as modified by Nerd Fonts) | MIT |
+| Octicons (GitHub) | MIT |
+| Pomicons | SIL OFL 1.1 |
+| Powerline Extra Symbols | MIT |
+| Powerline Symbols | free licence |
+| Weather Icons (Erik Flowers) | SIL OFL 1.1 |
+
+The CC BY 4.0 licence: https://creativecommons.org/licenses/by/4.0/. The icons are used as Nerd Fonts
+ships them, without changes.
 
 ## Lucide
 

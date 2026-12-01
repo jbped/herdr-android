@@ -15,6 +15,11 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import androidx.annotation.FontRes
+import androidx.core.content.res.ResourcesCompat
+import com.makefunstuff.herdr.R
+import com.makefunstuff.herdr.core.terminal.FontCoverage
+import com.makefunstuff.herdr.core.terminal.GlyphFallback
 import com.makefunstuff.herdr.core.terminal.TerminalCanvas
 import com.makefunstuff.herdr.core.terminal.TerminalPainter
 import com.makefunstuff.herdr.core.terminal.TerminalPalette
@@ -69,13 +74,26 @@ class TerminalView(context: Context) : View(context) {
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
     private val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) }
 
-    /** The face the grid is drawn in (the app's JetBrains Mono); bold is the same face, emboldened. */
-    fun setTypeface(face: Typeface) {
+    private val symbolsPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /**
+     * The font the grid is drawn in (the app's Geist Mono, [res]); bold is the same face, emboldened. The
+     * Nerd Font icons it lacks (prompt symbols, issue #128) come from the bundled Symbols Nerd Font Mono.
+     */
+    fun setFont(@FontRes res: Int) {
+        val face = ResourcesCompat.getFont(context, res) ?: return
         textPaint.typeface = face
         boldPaint.typeface = Typeface.create(face, Typeface.BOLD)
+        symbolsPaint.typeface = ResourcesCompat.getFont(context, R.font.symbols_nerd_font_mono)
+        painter.glyphs = GlyphFallback(coverage(res), coverage(R.font.symbols_nerd_font_mono))
         updateMetrics()
         reportGrid()
         invalidate()
+    }
+
+    /** Which code points a bundled font has, read once a process from its cmap. */
+    private fun coverage(@FontRes res: Int): FontCoverage = synchronized(coverages) {
+        coverages.getOrPut(res) { runCatching { resources.openRawResource(res).use(FontCoverage::read) }.getOrDefault(FontCoverage.EMPTY) }
     }
 
     /** The theme's colours: ground, text, cursor and ANSI colours, and the selection's fill. */
@@ -211,6 +229,7 @@ class TerminalView(context: Context) : View(context) {
         }
 
         override fun drawText(text: String, x: Float, baseline: Float, maxWidth: Float, argb: Int, bold: Boolean, italic: Boolean) {
+            if (painter.glyphs.faceFor(text) == GlyphFallback.Face.Symbols) return drawSymbol(text, x, baseline, maxWidth, argb, bold)
             val paint = if (bold) boldPaint else textPaint
             paint.color = argb
             paint.textSkewX = if (italic) -0.2f else 0f
@@ -219,6 +238,23 @@ class TerminalView(context: Context) : View(context) {
             paint.textScaleX = if (w > maxWidth * 1.05f && w > 0f) maxWidth / w else 1f
             canvas?.drawText(text, x, baseline, paint)
             paint.textScaleX = 1f
+        }
+
+        /** A Nerd Font icon from the symbols font, fitted to its cell by [GlyphFallback.fit]. */
+        private fun drawSymbol(text: String, x: Float, baseline: Float, maxWidth: Float, argb: Int, bold: Boolean) {
+            val p = symbolsPaint
+            p.textSize = fontSizePx
+            p.textScaleX = 1f
+            val fm = p.fontMetrics
+            val fit = GlyphFallback.fit(
+                text.codePointAt(0), p.measureText(text) / fontSizePx, fm.ascent / fontSizePx, fm.descent / fontSizePx,
+                maxWidth, cellH, fontSizePx,
+            )
+            p.textSize = fit.textSize
+            p.textScaleX = fit.scaleX
+            p.isFakeBoldText = bold
+            p.color = argb
+            canvas?.drawText(text, x + fit.x, baseline - this@TerminalView.baseline + fit.baseline, p)
         }
     }
 
@@ -398,6 +434,7 @@ class TerminalView(context: Context) : View(context) {
 
     companion object {
         private const val PAD = 4f
+        private val coverages = HashMap<Int, FontCoverage>()
     }
 }
 

@@ -929,6 +929,8 @@ fun scenes(): List<Scene> = listOf(
     Scene("terminal-menu", route = Routes.terminal(DEVBOX, APP_SHELL), actions = { tapLabel("More") }),
     // sudo asks: a masked field over the keys; its own text size.
     Scene("terminal-password", route = Routes.terminal(DEVBOX, APP_SHELL), setup = { host(DEVBOX).screens += APP_SHELL to Demo.shellAsking() }),
+    // Nerd Font prompts (issue #128): Powerline, starship and eza's icons from the bundled Symbols Nerd Font Mono.
+    Scene("terminal-nerd-font", route = Routes.terminal(DEVBOX, APP_SHELL), setup = { host(DEVBOX).screens += APP_SHELL to Demo.nerdFontShell() }),
     Scene("terminal-large-text", route = Routes.terminal(DEVBOX, APP_SHELL), setup = { textSizes = com.makefunstuff.herdr.data.TextSizeStore.Sizes(terminal = 15f) }),
     // The key bar: Ctrl kept on (tapped twice) and Alt for the next key; its page of F-keys; its editor
     // (tall, to show what can be added); a bar of one's own, with Keep screen on.

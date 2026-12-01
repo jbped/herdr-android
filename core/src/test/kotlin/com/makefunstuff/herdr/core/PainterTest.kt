@@ -1,5 +1,7 @@
 package com.makefunstuff.herdr.core
 
+import com.makefunstuff.herdr.core.terminal.FontCoverage
+import com.makefunstuff.herdr.core.terminal.GlyphFallback
 import com.makefunstuff.herdr.core.terminal.TerminalCanvas
 import com.makefunstuff.herdr.core.terminal.TerminalEmulator
 import com.makefunstuff.herdr.core.terminal.TerminalPainter
@@ -25,7 +27,9 @@ class PainterTest {
     private fun paint(text: String, cols: Int = 4): Recorder {
         val emu = TerminalEmulator(cols, 2)
         emu.feed(text.toByteArray())
-        return Recorder().also { TerminalPainter().paint(emu, it, 10f, 20f, 15f, showCursor = false) }
+        // The terminal font has ASCII; the symbols font Nerd Fonts' private-use icons and ❯.
+        val glyphs = GlyphFallback(FontCoverage.of(0x20..0x7E), FontCoverage.of(0x276F..0x276F, 0xE000..0xF8FF))
+        return Recorder().also { TerminalPainter().apply { this.glyphs = glyphs }.paint(emu, it, 10f, 20f, 15f, showCursor = false) }
     }
 
     @Test
@@ -44,6 +48,23 @@ class PainterTest {
     fun wideGlyphsGetTwoCellsAndTextGetsOne() {
         val r = paint("a界")
         assertEquals(listOf("a" to 10f, "界" to 20f), r.texts)
+    }
+
+    @Test
+    fun nerdFontIconsSpreadOverAFollowingBlankCell() {
+        // Issue #128: the branch icon before a space gets two cells; one before text, and a Powerline arrow, get one.
+        assertEquals(listOf("\uE0A0" to 20f, "m" to 10f), paint("\uE0A0 m").texts)
+        assertEquals(listOf("\uE0A0" to 10f, "m" to 10f), paint("\uE0A0m").texts)
+        assertEquals(listOf("\uE0B0" to 10f, "m" to 10f), paint("\uE0B0 m").texts)
+        // Starship's ❯ comes from the symbols font too; what the terminal font has stays in its cell.
+        assertEquals(listOf("\u276F" to 20f, "m" to 10f), paint("\u276F m").texts)
+        assertEquals(listOf("a" to 10f, "m" to 10f), paint("a m").texts)
+        // Not over a blank cell on another ground (a Powerline segment's end).
+        assertEquals(listOf("\uF07C" to 10f), paint("\uF07C\u001b[44m \u001b[0m").texts)
+        // On a coloured ground the spread cell's ground is painted once, before the icon, so it doesn't cover it.
+        val r = paint("\u001b[44m\uF07C \u001b[0m")
+        assertEquals(listOf("\uF07C" to 20f), r.texts)
+        assertEquals(1, r.rects.count { it == listOf(10f, 0f, 20f, 20f) }, "${r.rects}")
     }
 
     @Test

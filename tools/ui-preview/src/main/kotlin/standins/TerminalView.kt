@@ -3,7 +3,6 @@
 package com.makefunstuff.herdr.ui.terminal
 
 import android.content.Context
-import android.graphics.Typeface
 import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -11,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import com.makefunstuff.herdr.core.terminal.FontCoverage
+import com.makefunstuff.herdr.core.terminal.GlyphFallback
 import com.makefunstuff.herdr.core.terminal.TerminalCanvas
 import com.makefunstuff.herdr.core.terminal.TerminalEmulator
 import com.makefunstuff.herdr.core.terminal.TerminalPainter
@@ -58,11 +59,19 @@ class TerminalView(context: Context) : View(context) {
 
     init { updateMetrics() }
 
-    fun setTypeface(face: Typeface) {
-        val bytes = Thread.currentThread().contextClassLoader.getResourceAsStream(face.file)?.readBytes() ?: return
-        this.face = FontMgr.default.makeFromData(Data.makeFromBytes(bytes))
+    private var symbols: org.jetbrains.skia.Typeface? = null
+
+    fun setFont(res: Int) {
+        val bytes = fontBytes(res) ?: return
+        val symbolBytes = fontBytes(com.makefunstuff.herdr.R.font.symbols_nerd_font_mono) ?: return
+        face = FontMgr.default.makeFromData(Data.makeFromBytes(bytes))
+        symbols = FontMgr.default.makeFromData(Data.makeFromBytes(symbolBytes))
+        painter.glyphs = GlyphFallback(FontCoverage.read(bytes), FontCoverage.read(symbolBytes))
         updateMetrics(); reportGrid(); invalidate()
     }
+
+    private fun fontBytes(res: Int): ByteArray? =
+        Thread.currentThread().contextClassLoader.getResourceAsStream(com.makefunstuff.herdr.R.font.file(res))?.readBytes()
 
     fun setColors(palette: TerminalPalette, selection: Int) {
         painter.palette = palette
@@ -151,8 +160,17 @@ class TerminalView(context: Context) : View(context) {
 
         override fun drawText(text: String, x: Float, baseline: Float, maxWidth: Float, argb: Int, bold: Boolean, italic: Boolean) {
             this.text.color = argb
-            // Symbols the monospace font lacks come from a fallback font, as Android's Paint does.
             val cp = text.codePointAt(0)
+            if (painter.glyphs.faceFor(text) == GlyphFallback.Face.Symbols) {
+                // A Nerd Font icon from the bundled symbols font, fitted to its cell, as on the phone.
+                val m = Font(symbols, fontSizePx).metrics
+                val w = Font(symbols, fontSizePx).measureTextWidth(text)
+                val fit = GlyphFallback.fit(cp, w / fontSizePx, m.ascent / fontSizePx, m.descent / fontSizePx, maxWidth, cellH, fontSizePx)
+                val f = Font(symbols, fit.textSize).apply { scaleX = fit.scaleX; isEmboldened = bold }
+                canvas.drawString(text, x + fit.x, baseline - this@TerminalView.baseline + fit.baseline, f, this.text)
+                return
+            }
+            // Symbols the monospace font lacks come from a fallback font, as Android's Paint does.
             val missing = face != null && Font(face, fontSizePx).getUTF32Glyph(cp) == 0.toShort()
             val use = if (missing) FontMgr.default.matchFamilyStyleCharacter(null, org.jetbrains.skia.FontStyle.NORMAL, null, cp) ?: face else face
             val f = Font(use, fontSizePx).apply {

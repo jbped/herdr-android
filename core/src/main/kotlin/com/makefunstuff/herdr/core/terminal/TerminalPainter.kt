@@ -63,6 +63,8 @@ class TerminalPalette(
  * whatever font and line height the phone uses. Cell edges snap to whole pixels to avoid seams.
  */
 class TerminalPainter(var palette: TerminalPalette = TerminalPalette.Default) {
+    /** The faces the view draws with: which glyphs are Nerd Font icons that spread over a following blank cell. */
+    var glyphs = GlyphFallback(FontCoverage.EMPTY, FontCoverage.EMPTY)
 
     /**
      * Caller holds [TerminalEmulator.lock]. [underText] draws on the grid's ground before the cells
@@ -91,6 +93,7 @@ class TerminalPainter(var palette: TerminalPalette = TerminalPalette.Default) {
             val row = emu.row(y)
             val top = px(y * cellH)
             val bottom = px((y + 1) * cellH)
+            var grounded = -1
             for (x in 0 until emu.cols) {
                 val cell = row[x]
                 if (cell.isContinuation) continue
@@ -98,12 +101,25 @@ class TerminalPainter(var palette: TerminalPalette = TerminalPalette.Default) {
                 val left = px(x * cellW)
                 val right = px((x + span) * cellW)
                 var fg = p.resolve(cell.fg, p.foreground)
-                var bg = p.resolve(cell.bg, p.background)
                 if (cell.attrs and Cell.BOLD != 0 && cell.fg in 0..7) fg = p.resolve(cell.fg + 8, p.foreground)
-                if (cell.attrs and Cell.INVERSE != 0) { val t = fg; fg = bg; bg = t }
+                val bg = ground(cell)
+                if (cell.attrs and Cell.INVERSE != 0) fg = p.resolve(cell.bg, p.background)
                 val dim = cell.attrs and Cell.DIM != 0
                 if (dim) fg = blend(fg, bg, 0.6f)
-                if (bg != p.background) canvas.fillRect(left, top, right, bottom, bg)
+                if (bg != p.background && x != grounded) canvas.fillRect(left, top, right, bottom, bg)
+                // A Nerd Font icon followed by a blank cell on the same ground spreads over both, as kitty
+                // draws them: icons are a cell wide by the grid's count but drawn at the text's size.
+                var textRight = right
+                val first = cell.text?.takeIf { it.isNotEmpty() }?.codePointAt(0) ?: -1
+                if (span == 1 && x + 1 < emu.cols && first >= 0 && glyphs.spreads(first)) {
+                    val next = row[x + 1]
+                    val blank = next.text.isNullOrEmpty() || next.text == " "
+                    if (blank && next.attrs and (Cell.UNDERLINE or Cell.STRIKE) == 0 && ground(next) == bg) {
+                        textRight = px((x + 2) * cellW)
+                        if (bg != p.background) canvas.fillRect(right, top, textRight, bottom, bg)
+                        grounded = x + 1
+                    }
+                }
                 if (cell.attrs and Cell.HIDDEN != 0) continue
                 val text = cell.text
                 if (!text.isNullOrEmpty() && text != " ") {
@@ -116,7 +132,7 @@ class TerminalPainter(var palette: TerminalPalette = TerminalPalette.Default) {
                             drawBox(canvas, BOX[cp - 0x2500], left, top, right, bottom, cellW, fg)
                         cp in 0x2580..0x259F -> drawBlock(canvas, cp, left, top, right, bottom, fg, bg)
                         else -> canvas.drawText(
-                            text, left, top + baseline, right - left, fg,
+                            text, left, top + baseline, textRight - left, fg,
                             bold = cell.attrs and Cell.BOLD != 0, italic = cell.attrs and Cell.ITALIC != 0,
                         )
                     }
@@ -139,6 +155,15 @@ class TerminalPainter(var palette: TerminalPalette = TerminalPalette.Default) {
                 (p.cursor and 0xFFFFFF) or (0xA0 shl 24),
             )
         }
+    }
+
+    /** A cell's ground: its background, or its foreground when inverse. */
+    private fun ground(cell: Cell): Int {
+        val p = palette
+        if (cell.attrs and Cell.INVERSE == 0) return p.resolve(cell.bg, p.background)
+        var fg = p.resolve(cell.fg, p.foreground)
+        if (cell.attrs and Cell.BOLD != 0 && cell.fg in 0..7) fg = p.resolve(cell.fg + 8, p.foreground)
+        return fg
     }
 
     private fun drawBox(c: TerminalCanvas, spec: Int, l: Float, t: Float, r: Float, b: Float, cellW: Float, color: Int) {

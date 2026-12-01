@@ -481,6 +481,31 @@ object Demo {
 
     /** The shell beside the herdr-android agent, as `demo-session` leaves it. */
     /** devbox's shell after `sudo` asked for the password, the cursor after the question. */
+    /**
+     * A shell with Nerd Font prompts (issue #128): a Powerline prompt (oh-my-posh style), starship's default
+     * one, and `eza --icons`. Their icons are private-use code points Geist Mono doesn't have.
+     */
+    fun nerdFontShell(): String {
+        val o = "\u001b[0m"; val b = "\u001b[1m"
+        fun fg(n: Int) = "\u001b[38;5;${n}m"
+        fun bg(n: Int) = "\u001b[48;5;${n}m"
+        fun cp(c: Int) = String(Character.toChars(c))
+        val linux = "\uF17C"; val folder = "\uF07C"; val branch = "\uE0A0"; val arrow = "\uE0B0"; val round = "\uE0B6"
+        val kotlin = "\uE634"; val java = "\uE738"; val clock = "\uF017"; val check = "\uF00C"; val gradle = cp(0xF1617)
+        val dir = "\uE5FF"; val md = "\uF48A"; val cfg = "\uE615"; val lock = "\uF023"
+        val powerline = "${fg(31)}$round${bg(31)}${fg(15)}$linux demo ${bg(37)}${fg(31)}$arrow${fg(16)} $folder ~/src/herdr-android " +
+            "${bg(214)}${fg(37)}$arrow${fg(16)} $branch main ${check} $o${fg(214)}$arrow$o ${fg(244)}$clock 0.4s$o\n"
+        val starship = "${b}${fg(39)}~/src/herdr-android$o on ${b}${fg(141)}$branch main$o ${b}${fg(203)}[!?]$o via ${b}${fg(99)}$kotlin v2.1.0$o via ${b}${fg(203)}$java v21$o\n"
+        val prompt = "${b}${fg(76)}\u276F$o "
+        return powerline + prompt + "eza --icons\n" +
+            "${b}${fg(39)}$dir app$o  ${b}${fg(39)}$dir core$o  ${b}${fg(39)}$dir docs$o  ${b}${fg(39)}$dir host$o  ${b}${fg(39)}$dir tools$o\n" +
+            "${fg(99)}$kotlin build.gradle.kts$o  ${fg(75)}$gradle gradlew$o  ${fg(250)}$cfg gradle.properties$o\n" +
+            "${fg(75)}$md README.md$o  ${fg(75)}$md THIRD_PARTY_NOTICES.md$o  ${fg(244)}$lock LICENSE$o\n\n" +
+            starship + prompt + "./gradlew -p core test\n" +
+            "${b}${fg(76)}BUILD SUCCESSFUL$o in 21s\n\n" +
+            starship.dropLast(1) + " took ${b}${fg(214)}21s$o\n" + prompt
+    }
+
     fun shellAsking(): String = SHELL + "sudo systemctl restart herdr-push\n[sudo] password for demo: "
 
     /** What "Why this state?" says of the blocked api-server agent (herdr's `agent.explain`). */

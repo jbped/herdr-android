@@ -45,6 +45,8 @@ tasks.processResources {
 
 tasks.test {
     useJUnitPlatform()
+    // The glyph fallback's tests read the app's own fonts.
+    systemProperty("appFonts", file("../app/src/main/res/font").absolutePath)
     // The interop tests run the watcher itself with python3.
     systemProperty("herdrPush", file("../host/herdr-push/herdr-push").absolutePath)
     // The usage tests run the usage reader itself with python3.

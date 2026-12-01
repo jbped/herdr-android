@@ -517,7 +517,7 @@ fun TerminalScreen(nav: NavController, machineId: String, paneId: String) {
                 AndroidView(
                     factory = { ctx ->
                         TerminalView(ctx).also { v ->
-                            androidx.core.content.res.ResourcesCompat.getFont(ctx, com.makefunstuff.herdr.R.font.geist_mono_regular)?.let(v::setTypeface)
+                            v.setFont(com.makefunstuff.herdr.R.font.geist_mono_regular)
                             v.onGridSize = { c, r -> grid = c to r }
                             v.onCellTap = { cell -> v.showKeyboard(); tapCell(cell) }
                             v.onCellLongPress = { cell -> v.startSelection(cell); selecting = true }
