@@ -17,8 +17,9 @@ object BoardDetection {
     /**
      * Prints the service's token, which a local caller shows it (`service/auth.ts`): `~/.herdr/shepherdr/token`, or
      * under `SHEPHERDR_DATA` where the service was told to keep its files elsewhere. Nothing where there is none.
+     * It runs under `sh -c` because an SSH exec uses the login shell, which may be fish, where `${VAR:-default}` is a syntax error.
      */
-    const val TOKEN_COMMAND = "cat \"\${SHEPHERDR_DATA:-\$HOME/.herdr/shepherdr}/token\" 2>/dev/null; true"
+    const val TOKEN_COMMAND = "sh -c 'cat \"\${SHEPHERDR_DATA:-\$HOME/.herdr/shepherdr}/token\" 2>/dev/null; true'"
 
     /**
      * The board a machine shows: its [choice] ([com.makefunstuff.herdr.core.ssh.Machine.taskSource]), where one is set;
