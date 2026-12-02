@@ -316,7 +316,8 @@ class ShepherdrTest {
 
     @Test
     fun theTokenIsReadFromItsFileOnTheMachine() {
-        assertEquals("cat \"\${SHEPHERDR_DATA:-\$HOME/.herdr/shepherdr}/token\" 2>/dev/null; true", BoardDetection.TOKEN_COMMAND)
+        assertEquals("sh -c 'cat \"\${SHEPHERDR_DATA:-\$HOME/.herdr/shepherdr}/token\" 2>/dev/null; true'", BoardDetection.TOKEN_COMMAND)
+        assertTrue(BoardDetection.TOKEN_COMMAND.startsWith("sh -c "))
         assertEquals("ab12", BoardDetection.token("ab12\n"))
         assertNull(BoardDetection.token(""))
         assertNull(BoardDetection.token("No such file or directory here"))
